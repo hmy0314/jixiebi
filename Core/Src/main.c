@@ -19,9 +19,6 @@
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "i2c.h"
-#include "stm32f103xb.h"
-#include "stm32f1xx_hal.h"
-#include "stm32f1xx_hal_gpio.h"
 #include "tim.h"
 #include "usart.h"
 #include "usb_device.h"
@@ -99,23 +96,34 @@ int main(void)
   MX_USART1_UART_Init();
   MX_USB_DEVICE_Init();
   /* USER CODE BEGIN 2 */
-
+    uint32_t blink_tick=0;
+    uint32_t key_tick=0;
+    GPIO_PinState key_state=GPIO_PIN_SET;
+    GPIO_PinState led_state=GPIO_PIN_SET;
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    HAL_GPIO_WritePin(GPIOC,GPIO_PIN_13,GPIO_PIN_RESET);
-    HAL_Delay(500);
-    HAL_GPIO_WritePin(GPIOC,GPIO_PIN_13,GPIO_PIN_SET);
-    HAL_Delay(500);
-    if(HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_0)==GPIO_PIN_RESET){
-      HAL_Delay(20);
-      if(HAL_GPIO_ReadPin(GPIOA,GPIO_PIN_0)==GPIO_PIN_RESET){
-        HAL_GPIO_TogglePin(GPIOC,GPIO_PIN_13);
-      }
+    //LED区
+    if(HAL_GetTick()-blink_tick>=500){
+    led_state=(led_state==GPIO_PIN_SET)?GPIO_PIN_RESET:GPIO_PIN_SET;
+    blink_tick=HAL_GetTick();
     }
+    GPIO_PinState current_key_state=HAL_GPIO_ReadPin(GPIOA,GPIO_PIN_0);
+    if(key_state==GPIO_PIN_SET&&current_key_state==GPIO_PIN_RESET){
+      if(HAL_GetTick()-key_tick>200){
+        led_state=(led_state==GPIO_PIN_SET)?GPIO_PIN_RESET:GPIO_PIN_SET;
+        key_tick=HAL_GetTick();
+      } 
+    }
+      key_state=current_key_state;
+      HAL_GPIO_WritePin(GPIOC,GPIO_PIN_13,led_state);
+
+    
+     
+    
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
