@@ -18,6 +18,7 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "dma.h"
 #include "i2c.h"
 #include "tim.h"
 #include "usart.h"
@@ -26,7 +27,14 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include"servo.h"
+#include"mpu6050.h"
+#include"motion_app.h"
+#include "stdio.h"
+#include "string.h"
+#include <stdint.h>
+#include"usb.h"
+#include "app_proto.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -42,23 +50,60 @@
 /* Private macro -------------------------------------------------------------*/
 /* USER CODE BEGIN PM */
 
+
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
+char uart[100];
+
+volatile uint32_t g_ms = 0;  // 定义全局毫秒计数
+static uint32_t s_next_state_ms = 0;
+
 
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 /* USER CODE BEGIN PFP */
-
+void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-
+//提供motion时基
+uint32_t Motion_GetMs(void) 
+{
+    return HAL_GetTick();
+}
+//按键消抖
+uint8_t Read_Key(GPIO_TypeDef* GPIOx, uint16_t GPIO_Pin, uint32_t *last_tick, GPIO_PinState *last_state) 
+{
+    GPIO_PinState current_state = HAL_GPIO_ReadPin(GPIOx, GPIO_Pin);
+    uint32_t now = HAL_GetTick();
+    
+    // 如果检测到下降沿（按下）
+    if (*last_state == GPIO_PIN_SET && current_state == GPIO_PIN_RESET) {
+        if (now - *last_tick > 200) { // 200ms 消抖
+            *last_tick = now;
+            *last_state = current_state;
+            return 1; // 触发一次有效按键
+        }
+    }
+    *last_state = current_state;
+    return 0;
+}
+void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
+{
+    if (htim->Instance == TIM2) {
+        static uint16_t div = 0;
+        Motion_Task_200Hz(); 
+        if (++div % 4 == 0) {
+             Sensor_Task_50Hz(); 
+        }
+    }
+} 
 /* USER CODE END 0 */
 
 /**
@@ -90,40 +135,106 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
+  MX_DMA_Init();
   MX_I2C1_Init();
   MX_TIM2_Init();
   MX_TIM3_Init();
   MX_USART1_UART_Init();
   MX_USB_DEVICE_Init();
   /* USER CODE BEGIN 2 */
-    uint32_t blink_tick=0;
-    uint32_t key_tick=0;
-    GPIO_PinState key_state=GPIO_PIN_SET;
-    GPIO_PinState led_state=GPIO_PIN_SET;
+  //按键状态
+  GPIO_PinState last_k1_state = GPIO_PIN_SET;
+  uint32_t last_k1_tick = 0;
+  GPIO_PinState last_k2_state = GPIO_PIN_SET;
+  uint32_t last_k2_tick = 0;
+  GPIO_PinState last_k3_state = GPIO_PIN_SET;
+  uint32_t last_k3_tick = 0;
+  GPIO_PinState last_k4_state = GPIO_PIN_SET;
+  uint32_t last_k4_tick = 0;
+  GPIO_PinState last_k5_state = GPIO_PIN_SET;
+  uint32_t last_k5_tick = 0;
+    
+    Servo_Init();                       
+    Motion_Init();                     
+    BSP_USB_Init();                      
+    Protocol_Init();           
+
+    Sensor_Init();                       
+
+    HAL_TIM_Base_Start_IT(&htim2);       /* 启动 200Hz 控制节拍 */
+
+    Protocol_SendVersion();              //报版本 
+    uint32_t clock=HAL_RCC_GetSysClockFreq();
+    sprintf(uart,"Project:jixiebi,Clock:%lu,Reset:power reset\r\n",clock);
+    HAL_UART_Transmit_DMA(&huart1,(uint8_t*)uart,strlen(uart));
+    
+    
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
-  while (1)
-  {
-    //LED区
-    if(HAL_GetTick()-blink_tick>=500){
-    led_state=(led_state==GPIO_PIN_SET)?GPIO_PIN_RESET:GPIO_PIN_SET;
-    blink_tick=HAL_GetTick();
-    }
-    GPIO_PinState current_key_state=HAL_GPIO_ReadPin(GPIOA,GPIO_PIN_0);
-    if(key_state==GPIO_PIN_SET&&current_key_state==GPIO_PIN_RESET){
-      if(HAL_GetTick()-key_tick>200){
-        led_state=(led_state==GPIO_PIN_SET)?GPIO_PIN_RESET:GPIO_PIN_SET;
-        key_tick=HAL_GetTick();
+  
+while (1) {
+  uint32_t now = HAL_GetTick();
+      //KEY1 (PA0) 手动模式
+      if (Read_Key(GPIOA, GPIO_PIN_0, &last_k1_tick, &last_k1_state)) {
+          if (!g_motion.fault_latch) {
+              Motion_SetMode(0); // 0 手动
+          }
+      }
+      //KEY2 (PA1) 自动模式
+      if (Read_Key(GPIOA, GPIO_PIN_1, &last_k2_tick, &last_k2_state)) {
+          if (!g_motion.fault_latch) {
+              Motion_SetMode(1); // 1 自动
+          }
+      }
+      //KEY3 (PA2) 回零模式
+      if (Read_Key(GPIOA, GPIO_PIN_2, &last_k3_tick, &last_k3_state)) {
+          if (!g_motion.fault_latch) {
+              Motion_SetMode(2); // 2 回零
+          }
+      }
+      //KEY4 (PA3) 独立急停
+      if (Read_Key(GPIOA, GPIO_PIN_3, &last_k4_tick, &last_k4_state)) {
+          Motion_EStop(); // 锁死并关 PWM
+      }
+      //KEY5 (PA4) 清除故障
+      if (Read_Key(GPIOA, GPIO_PIN_4, &last_k5_tick, &last_k5_state)) {
+          if (g_motion.fault_latch) {
+              Motion_ClearFault();
+          }
+      }
+      // LED (PC13) 状态指示
+      if (g_motion.fault_latch) {
+          // 故障：10Hz 极快闪
+          if ((now % 100) < 50) HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_RESET);
+          else                  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET);
       } 
-    }
-      key_state=current_key_state;
-      HAL_GPIO_WritePin(GPIOC,GPIO_PIN_13,led_state);
+      else if (g_motion.mode == 2) {
+          // 回零：常亮
+          HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_RESET);
+      } 
+      else if (g_motion.mode == 1) {
+          // 自动：5Hz 快闪
+          if ((now % 200) < 100) HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_RESET);
+          else                   HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET);
+      } 
+      else {
+          // 手动：1Hz 慢闪
+          if ((now % 1000) < 500) HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_RESET);
+          else                    HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET);
+      }
+      //25hz
+    if (now != g_ms) {
+          g_ms = now;
+          Sensor_SetTimeMs(now);
+          Protocol_Task_1ms();
 
-    
-     
-    
+          if (now >= s_next_state_ms) {
+              s_next_state_ms = now + 40;   
+              Protocol_SendState();
+          }
+      }
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */

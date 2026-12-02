@@ -34,7 +34,10 @@ enable_language(C ASM)
 # Create an executable object type
 add_executable(${CMAKE_PROJECT_NAME}
     Core/Inc/servo.h;
-    Core/Inc/motion.h
+    Core/Inc/mpu6050.h
+    Core/Inc/motion_app.h
+    Core/Inc/app_proto.h
+    Core/Inc/usb.h
 )
 
 # Add STM32CubeMX generated sources
@@ -49,7 +52,10 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     Core/Src/servo.c;
-    Core/Src/motion.c
+    Core/Src/mpu6050.c
+    Core/Src/motion_app.c
+    Core/Src/app_proto.c
+    Core/Src/usb.c
 )
 
 # Add include paths
