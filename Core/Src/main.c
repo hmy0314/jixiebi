@@ -20,6 +20,8 @@
 #include "main.h"
 #include "dma.h"
 #include "i2c.h"
+#include "stm32f1xx_hal.h"
+#include "stm32f1xx_hal_uart.h"
 #include "tim.h"
 #include "usart.h"
 #include "usb_device.h"
@@ -83,7 +85,6 @@ uint8_t Read_Key(GPIO_TypeDef* GPIOx, uint16_t GPIO_Pin, uint32_t *last_tick, GP
     GPIO_PinState current_state = HAL_GPIO_ReadPin(GPIOx, GPIO_Pin);
     uint32_t now = HAL_GetTick();
     
-    // 如果检测到下降沿（按下）
     if (*last_state == GPIO_PIN_SET && current_state == GPIO_PIN_RESET) {
         if (now - *last_tick > 200) { // 200ms 消抖
             *last_tick = now;
@@ -103,6 +104,25 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
              Sensor_Task_50Hz(); 
         }
     }
+}
+const char* Reset_Cause(void){
+
+    const char *cause="unknown reset";
+    if (__HAL_RCC_GET_FLAG(RCC_FLAG_PORRST)) {
+        cause= "power reset"; // 上电复位
+    } else if (__HAL_RCC_GET_FLAG(RCC_FLAG_PINRST)) {
+        cause= "external reset"; // 外部复位
+    } else if (__HAL_RCC_GET_FLAG(RCC_FLAG_SFTRST)) {
+        cause= "software reset"; // 软件复位
+    } else if (__HAL_RCC_GET_FLAG(RCC_FLAG_IWDGRST)) {
+        cause= "independent watchdog reset"; // 独立看门狗复位
+    } else if (__HAL_RCC_GET_FLAG(RCC_FLAG_WWDGRST)) {
+        cause= "window watchdog reset"; // 窗口看门狗复位
+    } else if (__HAL_RCC_GET_FLAG(RCC_FLAG_LPWRRST)) {
+        cause= "low power reset"; // 低功耗复位
+    }
+    __HAL_RCC_CLEAR_RESET_FLAGS(); // 清除复位标志
+    return cause;
 } 
 /* USER CODE END 0 */
 
@@ -165,7 +185,8 @@ int main(void)
 
     Protocol_SendVersion();              //报版本 
     uint32_t clock=HAL_RCC_GetSysClockFreq();
-    sprintf(uart,"Project:jixiebi,Clock:%lu,Reset:power reset\r\n",clock);
+    const char* reset_cause=Reset_Cause();
+    sprintf(uart,"Project:jixiebi,Clock:%lu,Reset:%s\r\n",clock,reset_cause);
     HAL_UART_Transmit_DMA(&huart1,(uint8_t*)uart,strlen(uart));
     
     
