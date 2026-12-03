@@ -136,6 +136,9 @@ void Motion_EStop(void) {
 }
 
 void Motion_ClearFault(void) {
+    if (MPU6050_Init() != 0) {
+        return;
+    }
     g_motion.fault_latch = 0;
     s_sensor_fault = 0;
     g_motion.mode = 0;
