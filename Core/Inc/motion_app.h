@@ -11,7 +11,7 @@
 #define ST_BIT_I2C_FAIL         (1u << 4)   
 #define ST_BIT_CMD_TIMEOUT      (1u << 5)   
 
-typedef struct {
+typedef struct {//关节状态
     int16_t  current_angle;          // 当前实际角度，0.1°
     int16_t  target_angle;          // 目标角度，0.1°
     int16_t  start;        // 运动起点
@@ -20,7 +20,7 @@ typedef struct {
     uint32_t tick_cnt;     // 当前步数
 } Joint_t;
 
-typedef struct {
+typedef struct {//机械臂状态
     Joint_t  joint[4];         //关节
     uint8_t  mode;             // 0手动 1自动 2回零
     uint8_t  fault_latch;      // 故障锁存

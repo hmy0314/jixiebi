@@ -24,7 +24,7 @@ static uint8_t calc_crc8(const uint8_t *data, uint32_t len) {
     return crc;
 }
 
-// 基础发包（供内部调用）
+// 基础发包（内部调用）
 static void SendFrame(uint8_t type, uint8_t *payload, uint8_t len) {
     uint8_t tx[3 + MAX_PAYLOAD + 1];
     tx[0] = FRAME_HEAD;
@@ -100,12 +100,12 @@ void Protocol_FeedByte(uint8_t b) {
     }
 }
 
-void Protocol_SendVersion(void) {
+void Protocol_SendVersion(void) {//发送版本号
     uint8_t ver[2] = {0x01, 0x00};
     SendFrame(0x24, ver, 2);
 }
 
-void Protocol_SendState(void) {
+void Protocol_SendState(void) {//组帧发送
     int16_t q_act[4], q_tgt[4], pitch;
     uint8_t status;//状态
     Motion_PackState(q_act, q_tgt, &pitch, &status);
@@ -129,5 +129,3 @@ void Protocol_SendState(void) {
     SendFrame(0x10, p, 19);
 }
 
-void Protocol_Task_1ms(void) {
-}

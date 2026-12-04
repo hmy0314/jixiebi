@@ -20,8 +20,6 @@
 #include "main.h"
 #include "dma.h"
 #include "i2c.h"
-#include "stm32f1xx_hal.h"
-#include "stm32f1xx_hal_uart.h"
 #include "tim.h"
 #include "usart.h"
 #include "usb_device.h"
@@ -60,8 +58,8 @@
 /* USER CODE BEGIN PV */
 char uart[100];
 
-volatile uint32_t g_ms = 0;  // 定义全局毫秒计数
-static uint32_t s_next_state_ms = 0;
+volatile uint32_t g_ms = 0;  // 全局时间戳
+static uint32_t s_next_state_ms = 0;//下次发送状态时间
 
 
 /* USER CODE END PV */
@@ -69,7 +67,7 @@ static uint32_t s_next_state_ms = 0;
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 /* USER CODE BEGIN PFP */
-void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim);
+void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim);//中断回调
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -95,7 +93,7 @@ uint8_t Read_Key(GPIO_TypeDef* GPIOx, uint16_t GPIO_Pin, uint32_t *last_tick, GP
     *last_state = current_state;
     return 0;
 }
-void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
+void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)//中断回调，节拍
 {
     if (htim->Instance == TIM2) {
         static uint16_t div = 0;
@@ -219,8 +217,8 @@ while (1) {
       if (Read_Key(GPIOA, GPIO_PIN_3, &last_k4_tick, &last_k4_state)) {
           Motion_EStop(); // 锁死并关 PWM
       }
-      //KEY5 (PA4) 清除故障
-      if (Read_Key(GPIOA, GPIO_PIN_4, &last_k5_tick, &last_k5_state)) {
+      //KEY5 (PB5) 清除故障
+      if (Read_Key(GPIOB, GPIO_PIN_5, &last_k5_tick, &last_k5_state)) {
           if (g_motion.fault_latch) {
               Motion_ClearFault();
           }
@@ -247,13 +245,12 @@ while (1) {
       }
       //25hz
     if (now != g_ms) {
-          g_ms = now;
-          Sensor_SetTimeMs(now);
-          Protocol_Task_1ms();
+          g_ms = now;//更新全局时间戳
+          Sensor_SetTimeMs(now);//传感器时间戳
 
           if (now >= s_next_state_ms) {
               s_next_state_ms = now + 40;   
-              Protocol_SendState();
+              Protocol_SendState();//25hz发送状态
           }
       }
     /* USER CODE END WHILE */

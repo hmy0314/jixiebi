@@ -14,7 +14,7 @@ void Sensor_SetTimeMs(uint32_t ms) { //外部读取时间
     s_now_ms = ms;
  }
 int16_t Sensor_GetPitch_01deg(void) { 
-    return (int16_t)(s_pitch * 10.0f);//0.1*10
+    return (int16_t)(s_pitch * 10.0f);//返回0.1度
  }
 
 void Sensor_Init(void) {
@@ -77,7 +77,7 @@ static float get_ratio(float t) {
     return t; // 默认线性
 }
 
-void Motion_SetTarget(int16_t q1, int16_t q2, int16_t q3, int16_t q4, uint16_t dur, uint8_t prof) {
+void Motion_SetTarget(int16_t q1, int16_t q2, int16_t q3, int16_t q4, uint16_t dur, uint8_t prof) {//设置目标角度
     if (g_motion.fault_latch) return;
     Motion_NotifyCmdRx();//接收指令，刷新时间
     
@@ -133,6 +133,7 @@ void Motion_EStop(void) {
     g_motion.fault_latch = 1;
     g_motion.moving = 0;
     Servo_DisableAll();
+    
 }
 
 void Motion_ClearFault(void) {
